@@ -105,7 +105,7 @@
   const ratioOf = (shape) => SHAPES.find(([id]) => id === shape)[2];
 
   function say(text, bad = false) {
-    $("status").textContent = text;
+    if ($("status").textContent !== text) $("status").textContent = text; // حتى قارئ الشاشة ما يعيدها كل ثانية
     $("status").parentElement.classList.toggle("bad", bad);
   }
 
@@ -216,28 +216,38 @@
     // إذا السيرفر ما گال وين وصل، نخلي البناء يمشي شوية شوية
     const begin = Date.now();
     let drawingSince = 0;
+    let waiting = 0; // ثواني الانتظار إذا الخدمة تريد دور
+    let english = ""; // الوصف بعد الترجمة، إذا انترجم
     const timer = setInterval(() => {
       const now = Date.now();
-      $("clock").textContent = `${Math.round((now - begin) / 1000)} ث`;
+      $("clock").textContent = waiting ? `باقي ${waiting} ث` : `${Math.round((now - begin) / 1000)} ث`;
       if (drawingSince) wall.progress(0.12 + 0.78 * (1 - Math.exp(-(now - drawingSince) / 9000)));
     }, 500);
 
     try {
       const blob = await drawImage({
         engine,
-        prompt: suffix ? `${prompt}. ${suffix}` : prompt,
+        prompt,
+        style: suffix,
         shape,
         seed,
         token: $("token").value.trim(),
         signal: mine.signal,
-        onStatus({ stage, ahead, progress }) {
-          if (stage === "queue") {
+        onStatus({ stage, ahead, progress, seconds, text }) {
+          waiting = stage === "wait" ? seconds : 0;
+          if (stage === "translated") {
+            english = text;
+            wall.progress(0.1);
+          } else if (stage === "wait") {
+            drawingSince = 0;
+            say("ننتظر دورنا بالسره");
+          } else if (stage === "queue") {
             say(ahead > 0 ? `بالسره، گدامك ${ahead}` : "إجه سرهك");
             wall.progress(0.08);
           } else {
             if (!drawingSince) {
               drawingSince = Date.now();
-              say("ديرسم…");
+              say(english ? `ديرسم: ${english}` : "ديرسم…");
             }
             if (progress) wall.progress(0.12 + progress * 0.83);
           }

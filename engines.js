@@ -1,11 +1,15 @@
-// هذا الملف يحچي ويه موديلات الرسم على هگنغ فيس (Spaces مجانية تشتغل على ZeroGPU).
-// تريد تضيف موديل جديد؟ ضيف عنصر بقائمة ENGINES وخلص.
+// هذا الملف يحچي ويه موديلات الرسم. عدنا نوعين:
+//   space         صفحة على هگنغ فيس (ZeroGPU): جودة أعلى، وإلها رصيد يومي
+//   pollinations  خدمة Pollinations المجانية: ماكو حد يومي، بس وحدة كل 45 ثانية
+// تريد تضيف موديل من هگنغ فيس؟ ضيف عنصر بقائمة ENGINES وخلص.
+// english: true يعني الموديل ما يفهم عربي، فنترجم الوصف قبل ما ندزه.
 
 const ENGINES = [
   {
     id: "z-image",
     name: "Z-Image",
-    note: "السريع، ابدي بيه",
+    kind: "space",
+    note: "أحسن جودة، ابدي بيه",
     page: "https://huggingface.co/spaces/mcp-tools/Z-Image-Turbo",
     base: "https://mcp-tools-z-image-turbo.hf.space",
     fn: "generate",
@@ -21,6 +25,7 @@ const ENGINES = [
   {
     id: "qwen",
     name: "Qwen-Image",
+    kind: "space",
     note: "للكتابة داخل الصورة",
     page: "https://huggingface.co/spaces/mcp-tools/Qwen-Image-Fast",
     base: "https://mcp-tools-qwen-image-fast.hf.space",
@@ -37,7 +42,9 @@ const ENGINES = [
   {
     id: "flux",
     name: "FLUX schnell",
-    note: "اكتبله بالإنكليزي",
+    kind: "space",
+    english: true,
+    note: "خيالي وفنّي",
     page: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-schnell",
     base: "https://black-forest-labs-flux-1-schnell.hf.space",
     fn: "infer",
@@ -45,6 +52,14 @@ const ENGINES = [
       const [w, h] = { square: [1024, 1024], wide: [1344, 768], tall: [768, 1344] }[shape];
       return [prompt, seed, false, w, h, 4];
     },
+  },
+  {
+    id: "pollinations",
+    name: "Pollinations",
+    kind: "pollinations",
+    english: true,
+    note: "بلا حد يومي، وبي لوگو",
+    page: "https://pollinations.ai",
   },
 ];
 
@@ -57,8 +72,8 @@ function explain(raw, token) {
   if (/quota/i.test(text)) {
     const [, h = 0, m = 0] = text.match(/try again in (\d+):(\d+):\d+/i) || [];
     const wait = +h ? `بعد ${+h}:${m} ساعة` : +m ? `بعد ${+m} دقيقة` : "باچر";
-    const tip = token ? "" : "، أو حط توكن هگنغ فيس من «خيارات زيادة» حتى يزيد رصيدك";
-    return `خلص رصيدك المجاني لليوم. جرّب ${wait}${tip}.`;
+    const tip = token ? "" : " وإذا عندك حساب هگنغ فيس، حط التوكن بـ «خيارات زيادة» حتى يزيد رصيدك.";
+    return `خلص رصيدك المجاني لليوم على هگنغ فيس. اختار Pollinations وكمّل، أو ارجع ${wait}.${tip}`;
   }
   if (/queue is full|too many/i.test(text)) return "زحمة على هذا الموديل هسه. جرّب بعد دقيقة أو اختار موديل ثاني.";
   if (!text) return "الموديل وگف وما گال ليش. جرّب مرة ثانية أو اختار موديل ثاني.";
@@ -96,9 +111,91 @@ async function* readEvents(res) {
   }
 }
 
+const pause = (seconds, signal) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, seconds * 1000);
+    signal?.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)), { once: true });
+  });
+
+// كلمات عراقية المترجم ما يعرفها، نبدلها بالفصحى قبل الترجمة
+const FUSHA = {
+  چاي: "شاي", گهوة: "قهوة", الگهوة: "المقهى", شط: "نهر", الشط: "النهر", المي: "الماء", مي: "ماء",
+  جوه: "داخل", جوا: "داخل", فوگ: "فوق", يم: "بجانب", ويه: "مع", بيها: "فيها", بيه: "فيه", چبير: "كبير",
+  چبيرة: "كبيرة", زغير: "صغير", زغيرة: "صغيرة", هواي: "كثير", مال: "", لابس: "يرتدي", لابسة: "ترتدي",
+  بزون: "قط", بزونة: "قطة", چلب: "كلب", حلو: "جميل", حلوة: "جميلة", مشحوف: "قارب خشبي", طابوگ: "طوب",
+  الطابوگ: "الطوب", سمچة: "سمكة", يسوگ: "يقود", يركض: "يجري", گاعد: "جالس", گاعدة: "جالسة", واگف: "واقف",
+  گمر: "قمر", الگمر: "القمر", بالگمر: "على القمر", بالگهوة: "في المقهى", هسه: "الآن",
+};
+
+const ARABIC = /[\u0600-\u06ff]/;
+
+// يترجم الوصف للإنكليزي بخدمة MyMemory المجانية. الخدمة تقبل نص قصير، فنقطعه على قدها.
+async function translate(text, signal) {
+  const words = text.split(/\s+/).map((w) => {
+    const [, word, end] = w.match(/^(.*?)([،,.؟!]*)$/);
+    return (FUSHA[word] ?? word) + end;
+  });
+  const chunks = [""];
+  for (const word of words) {
+    if (chunks.at(-1).length + word.length >= 220) chunks.push("");
+    chunks.push(`${chunks.pop()} ${word}`.trim());
+  }
+  const parts = [];
+  for (const chunk of chunks) {
+    const query = new URLSearchParams({ q: chunk, langpair: "ar|en" });
+    const res = await fetch(`https://api.mymemory.translated.net/get?${query}`, { signal }).catch((err) => {
+      if (signal?.aborted) throw err;
+    });
+    const answer = res?.ok ? await res.json() : {};
+    const english = answer.responseData?.translatedText;
+    if (+answer.responseStatus !== 200 || !english || ARABIC.test(english))
+      throw new DrawError(
+        "هذا الموديل ما يفهم عربي، وخدمة الترجمة المجانية ما ردّت (يمكن خلص حدها اليومي). اكتب الوصف بالإنكليزي، أو اختار Z-Image.",
+      );
+    parts.push(english);
+  }
+  return parts.join(" ");
+}
+
 // يطلب رسمة ويرجعها كملف صورة (Blob).
-// onStatus تستلم: {stage:"queue", ahead} أو {stage:"draw", progress}
-async function drawImage({ engine, prompt, shape, seed, token, signal, onStatus = () => {} }) {
+// onStatus تستلم وحدة من هاي:
+//   {stage:"translated", text}  {stage:"wait", seconds}  {stage:"queue", ahead}  {stage:"draw", progress}
+async function drawImage({ engine, prompt, style = "", ...rest }) {
+  if (engine.english && ARABIC.test(prompt)) {
+    prompt = await translate(prompt, rest.signal);
+    rest.onStatus?.({ stage: "translated", text: prompt });
+  }
+  const full = style ? `${prompt}. ${style}` : prompt;
+  const run = engine.kind === "space" ? drawOnSpace : drawOnPollinations;
+  return run({ engine, prompt: full, ...rest });
+}
+
+async function drawOnPollinations({ prompt, shape, seed, signal, onStatus = () => {} }) {
+  const [width, height] = { square: [768, 768], wide: [1024, 576], tall: [576, 1024] }[shape];
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${new URLSearchParams({ width, height, seed, safe: "nsfw" })}`;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    onStatus({ stage: "draw" });
+    let res;
+    try {
+      res = await fetch(url, { signal });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      throw new DrawError("ما گدرنا نوصل لـ Pollinations. شوف النت، أو اختار موديل ثاني.");
+    }
+    if (res.ok) return res.blob();
+    const message = (await res.json().catch(() => ({}))).error?.message || "";
+    const [, seconds] = message.match(/retry after (\d+)/i) || [];
+    if (!seconds) throw new DrawError(explain(message || `HTTP ${res.status}`));
+    // الخدمة تنطي صورة كل 45 ثانية، فننتظر دورنا ونعيد
+    for (let left = +seconds + 1; left > 0; left--) {
+      onStatus({ stage: "wait", seconds: left });
+      await pause(1, signal);
+    }
+  }
+  throw new DrawError("زحمة على Pollinations هسه. جرّب بعد دقيقة أو اختار موديل ثاني.");
+}
+
+async function drawOnSpace({ engine, prompt, shape, seed, token, signal, onStatus = () => {} }) {
   const auth = token ? { Authorization: `Bearer ${token}` } : {};
   const api = `${engine.base}/gradio_api`;
   const json = { ...auth, "Content-Type": "application/json" };
@@ -153,4 +250,4 @@ async function drawImage({ engine, prompt, shape, seed, token, signal, onStatus 
   }
 }
 
-if (typeof module !== "undefined") module.exports = { ENGINES, DrawError, explain, drawImage };
+if (typeof module !== "undefined") module.exports = { ENGINES, DrawError, explain, translate, drawImage };
