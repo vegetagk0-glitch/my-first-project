@@ -310,11 +310,9 @@
   showShape(picked("shape"));
   wall.scene();
 
-  $("form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (job) job.abort();
-    else draw();
-  });
+  // نعتمد على ضغطة الزر مو على إرسال الفورم، لأن بعض المعاينات تمنع الإرسال
+  $("go").onclick = () => (job ? job.abort() : draw());
+  $("form").addEventListener("submit", (e) => e.preventDefault());
   $("form").addEventListener("change", (e) => {
     settings.save();
     // غيّر شكل الجدار مباشرة إذا ماكو رسمة معروضة
@@ -322,7 +320,7 @@
   });
   $("prompt").addEventListener("input", settings.save);
   $("prompt").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !job) $("form").requestSubmit();
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !job) draw();
   });
   // نقبل أرقام عربية (٠-٩) ونشيل أي شي مو رقم
   $("seed").addEventListener("input", (e) => {

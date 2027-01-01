@@ -6,10 +6,18 @@
 
 const ENGINES = [
   {
+    id: "pollinations",
+    name: "Pollinations",
+    kind: "pollinations",
+    english: true,
+    note: "ابدي بيه، بلا حد يومي",
+    page: "https://pollinations.ai",
+  },
+  {
     id: "z-image",
     name: "Z-Image",
     kind: "space",
-    note: "أحسن جودة، ابدي بيه",
+    note: "جودة أعلى",
     page: "https://huggingface.co/spaces/mcp-tools/Z-Image-Turbo",
     base: "https://mcp-tools-z-image-turbo.hf.space",
     fn: "generate",
@@ -53,18 +61,27 @@ const ENGINES = [
       return [prompt, seed, false, w, h, 4];
     },
   },
-  {
-    id: "pollinations",
-    name: "Pollinations",
-    kind: "pollinations",
-    english: true,
-    note: "بلا حد يومي، وبي لوگو",
-    page: "https://pollinations.ai",
-  },
 ];
 
 // خطأ رسالته جاهزة تنعرض للمستخدم مثل ما هي
 class DrawError extends Error {}
+
+// المعاينات (مثل معاينة الملفات جوه التطبيقات) تمنع الصفحة من النت، فنعرفها من هنا
+let blocked = false;
+globalThis.addEventListener?.("securitypolicyviolation", () => (blocked = true));
+
+async function inPreview() {
+  await pause(0.1); // المتصفح يبلغنا بالمنع بعد الخطأ بلحظة
+  return blocked || (typeof window !== "undefined" && window.self !== window.top);
+}
+
+async function unreachable(advice) {
+  return new DrawError(
+    (await inPreview())
+      ? "إنت فاتح الأداة من معاينة، والمعاينة تمنعها من النت. نزّل الملف وافتحه بمتصفح Chrome."
+      : advice,
+  );
+}
 
 // يترجم أخطاء السيرفر لكلام مفهوم
 function explain(raw, token) {
@@ -86,7 +103,7 @@ async function request(url, options) {
     res = await fetch(url, options);
   } catch (err) {
     if (err.name === "AbortError") throw err;
-    throw new DrawError("ما گدرنا نوصل للموديل. شوف النت، أو اختار موديل ثاني.");
+    throw await unreachable("شبكتك ما توصل لهگنغ فيس. اختار Pollinations، أو جرّب شبكة ثانية.");
   }
   if (res.ok) return res;
   if (res.status === 401 || res.status === 403)
@@ -146,6 +163,7 @@ async function translate(text, signal) {
     const res = await fetch(`https://api.mymemory.translated.net/get?${query}`, { signal }).catch((err) => {
       if (signal?.aborted) throw err;
     });
+    if (!res && (await inPreview())) throw await unreachable();
     const answer = res?.ok ? await res.json() : {};
     const english = answer.responseData?.translatedText;
     if (+answer.responseStatus !== 200 || !english || ARABIC.test(english))
@@ -180,7 +198,7 @@ async function drawOnPollinations({ prompt, shape, seed, signal, onStatus = () =
       res = await fetch(url, { signal });
     } catch (err) {
       if (signal?.aborted) throw err;
-      throw new DrawError("ما گدرنا نوصل لـ Pollinations. شوف النت، أو اختار موديل ثاني.");
+      throw await unreachable("ما گدرنا نوصل لـ Pollinations. تأكد من النت، أو جرّب شبكة ثانية.");
     }
     if (res.ok) return res.blob();
     const message = (await res.json().catch(() => ({}))).error?.message || "";

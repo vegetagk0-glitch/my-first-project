@@ -40,7 +40,7 @@ for (const engine of SPACES) {
 
 test("التوكن ينرسل بس إذا موجود", async () => {
   const calls = fakeServer([finished]);
-  await drawImage({ engine: ENGINES[0], prompt: "x", shape: "square", seed: 1, token: "hf_x" });
+  await drawImage({ engine: SPACES[0], prompt: "x", shape: "square", seed: 1, token: "hf_x" });
   assert.ok(calls.every((c) => c.headers.Authorization === "Bearer hf_x"));
 });
 
@@ -48,7 +48,7 @@ test("خطأ الرصيد ينترجم ويه وقت الانتظار", async ()
   const error = "You have exceeded your free ZeroGPU quota (60s requested vs. 0s left). Try again in 3:12:05";
   fakeServer([{ msg: "process_completed", success: false, output: { error } }]);
   await assert.rejects(
-    drawImage({ engine: ENGINES[0], prompt: "x", shape: "square", seed: 1 }),
+    drawImage({ engine: SPACES[0], prompt: "x", shape: "square", seed: 1 }),
     (e) => e instanceof DrawError && e.message.includes("3:12"),
   );
   assert.ok(explain(error).includes("توكن"));
@@ -57,7 +57,7 @@ test("خطأ الرصيد ينترجم ويه وقت الانتظار", async ()
 
 test("إذا انقطع الاتصال قبل النتيجة يطلع خطأ مفهوم", async () => {
   fakeServer([{ msg: "process_starts" }]);
-  await assert.rejects(drawImage({ engine: ENGINES[0], prompt: "x", shape: "square", seed: 1 }), DrawError);
+  await assert.rejects(drawImage({ engine: SPACES[0], prompt: "x", shape: "square", seed: 1 }), DrawError);
 });
 
 // يبدل fetch بدالة ويرجع قائمة الروابط المطلوبة
