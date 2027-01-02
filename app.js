@@ -109,6 +109,19 @@
     $("status").parentElement.classList.toggle("bad", bad);
   }
 
+  // إذا الوصف أطول من اللي يقراه الموديل، نگوله قبل ما يرسم
+  function checkLength() {
+    const engine = ENGINES.find((e) => e.id === picked("engine"));
+    const length = $("prompt").value.trim().length;
+    const best = ENGINES.reduce((a, b) => (b.reads > a.reads ? b : a));
+    const long = length > engine.reads;
+    $("length").hidden = !long;
+    if (!long) return;
+    const tip = best.reads > engine.reads ? `، أو اختار ${best.name} لأن يقرا لحد ${best.reads}` : "";
+    const text = `وصفك ${length} حرف، و${engine.name} يقرا أول ${engine.reads} تقريباً ويهمل الباقي. اختصره لأهم شي تريده بالصورة${tip}.`;
+    if ($("length").textContent !== text) $("length").textContent = text;
+  }
+
   function showShape(shape) {
     $("frame").style.setProperty("--ratio", ratioOf(shape));
   }
@@ -187,6 +200,7 @@
       if (input) input.checked = true;
     }
     settings.save();
+    checkLength();
   }
 
   // ---------- الرسم ----------
@@ -308,6 +322,7 @@
   });
 
   showShape(picked("shape"));
+  checkLength();
   wall.scene();
 
   // نعتمد على ضغطة الزر مو على إرسال الفورم، لأن بعض المعاينات تمنع الإرسال
@@ -315,10 +330,14 @@
   $("form").addEventListener("submit", (e) => e.preventDefault());
   $("form").addEventListener("change", (e) => {
     settings.save();
+    checkLength();
     // غيّر شكل الجدار مباشرة إذا ماكو رسمة معروضة
     if (e.target.name === "shape" && !job && !current) showShape(e.target.value);
   });
-  $("prompt").addEventListener("input", settings.save);
+  $("prompt").addEventListener("input", () => {
+    settings.save();
+    checkLength();
+  });
   $("prompt").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !job) draw();
   });
@@ -330,6 +349,7 @@
     const others = IDEAS.filter((idea) => idea !== $("prompt").value);
     $("prompt").value = others[Math.floor(Math.random() * others.length)];
     settings.save();
+    checkLength();
   };
   $("again").onclick = () => {
     fillForm(current);

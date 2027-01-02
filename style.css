@@ -108,7 +108,7 @@ textarea, input[type="text"], input[type="password"] {
   color: var(--cobalt-deep);
   font: 400 17px/1.6 "Readex Pro", "Segoe UI", Tahoma, sans-serif;
 }
-textarea { resize: vertical; min-height: 92px; display: block; }
+textarea { resize: vertical; min-height: 92px; max-height: 50vh; field-sizing: content; display: block; }
 ::placeholder { color: #56708f; opacity: 1; }
 .hint { font-size: 14px; color: var(--mist); }
 

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { ENGINES, DrawError, explain, translate, drawImage } = require("../engines.js");
+const { ENGINES, DrawError, explain, splitText, translate, drawImage } = require("../engines.js");
 
 const SPACES = ENGINES.filter((e) => e.kind === "space");
 const pollinations = ENGINES.find((e) => e.kind === "pollinations");
@@ -30,7 +30,7 @@ for (const engine of SPACES) {
       assert.equal(blob.type, "image/webp");
       assert.deepEqual(stages, [{ stage: "queue", ahead: 2 }, { stage: "draw" }]);
       const { data } = JSON.parse(calls[1].body);
-      assert.equal(data[0], "cat. oil");
+      assert.equal(data[0], "oil. cat");
       assert.ok(data.includes(7), "لازم ينرسل رقم الرسمة");
       assert.ok(!data.includes(undefined) && !data.includes(null), "كل الخيارات لازم تكون معبية");
       assert.equal(calls[0].headers.Authorization, undefined);
@@ -72,7 +72,7 @@ test("الوصف العربي ينترجم قبل ما يروح لموديل م�
   const urls = fakeFetch((url) => (url.host.includes("mymemory") ? translated("a cat drinking tea") : new Response("صورة")));
   await drawImage({ engine: pollinations, prompt: "بزونة تشرب چاي", style: "oil", shape: "tall", seed: 3 });
   assert.equal(urls[0].searchParams.get("q"), "قطة تشرب شاي");
-  assert.equal(decodeURIComponent(urls[1].pathname), "/prompt/a cat drinking tea. oil");
+  assert.equal(decodeURIComponent(urls[1].pathname), "/prompt/oil. a cat drinking tea");
   assert.equal(urls[1].searchParams.get("seed"), "3");
 });
 
@@ -82,18 +82,33 @@ test("الوصف الإنكليزي ما يمر بالترجمة", async () => {
   assert.equal(urls.length, 1);
 });
 
-test("الوصف الطويل ينقطع وما يضيع منه شي", async () => {
-  const urls = fakeFetch(() => translated("ok"));
-  const text = Array(60).fill("مدينة قديمة").join(" ");
-  await translate(text);
-  const sent = urls.map((u) => u.searchParams.get("q"));
-  assert.ok(sent.length > 1 && sent.every((q) => q.length <= 220));
-  assert.equal(sent.join(" "), text);
+test("النص الطويل ينقطع عند نهاية الجملة وما يضيع منه شي", () => {
+  const text = Array(12).fill("مدينة قديمة بيها نهر طويل وجسر خشبي.").join(" ");
+  const chunks = splitText(text, 220);
+  assert.ok(chunks.length > 1 && chunks.every((c) => c.length <= 220 && c.endsWith(".")));
+  assert.equal(chunks.join(" "), text);
+  const noStops = Array(80).fill("مدينة").join(" ");
+  assert.equal(splitText(noStops, 220).join(" "), noStops);
+  assert.equal(splitText("ا".repeat(500), 220).join("").length, 500);
+});
+
+test("نترجم بس الجزء اللي يقراه الموديل", async () => {
+  const urls = fakeFetch((url) => (url.host.includes("mymemory") ? translated("ok") : new Response("صورة")));
+  await drawImage({ engine: pollinations, prompt: "نخلة عالية جداً ".repeat(300), shape: "square", seed: 3 });
+  const sent = urls.slice(0, -1).map((u) => u.searchParams.get("q")).join(" ");
+  assert.ok(sent.length > pollinations.reads * 0.8 && sent.length <= pollinations.reads);
+});
+
+test("نفس الوصف ما ينترجم مرتين", async () => {
+  const urls = fakeFetch(() => translated("a tall palm tree"));
+  assert.equal(await translate("نخلة عالية بالحديقة"), "a tall palm tree");
+  assert.equal(await translate("نخلة عالية بالحديقة"), "a tall palm tree");
+  assert.equal(urls.length, 1);
 });
 
 test("إذا الترجمة وگفت يطلع خطأ مفهوم", async () => {
   fakeFetch(() => new Response("{}", { status: 429 }));
-  await assert.rejects(drawImage({ engine: pollinations, prompt: "قطة", shape: "square", seed: 3 }), DrawError);
+  await assert.rejects(drawImage({ engine: pollinations, prompt: "كلب", shape: "square", seed: 3 }), DrawError);
 });
 
 test("Pollinations ينتظر دوره ويعيد المحاولة", async () => {

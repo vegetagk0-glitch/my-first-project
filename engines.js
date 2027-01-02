@@ -3,11 +3,13 @@
 //   pollinations  خدمة Pollinations المجانية: ماكو حد يومي، بس وحدة كل 45 ثانية
 // تريد تضيف موديل من هگنغ فيس؟ ضيف عنصر بقائمة ENGINES وخلص.
 // english: true يعني الموديل ما يفهم عربي، فنترجم الوصف قبل ما ندزه.
+// reads: شگد حرف يقرا الموديل من الوصف تقريباً. الباقي يهمله بسكوت، فننبه المستخدم.
 
 const ENGINES = [
   {
     id: "pollinations",
     name: "Pollinations",
+    reads: 350,
     kind: "pollinations",
     english: true,
     note: "ابدي بيه، بلا حد يومي",
@@ -16,6 +18,7 @@ const ENGINES = [
   {
     id: "z-image",
     name: "Z-Image",
+    reads: 1000,
     kind: "space",
     note: "جودة أعلى",
     page: "https://huggingface.co/spaces/mcp-tools/Z-Image-Turbo",
@@ -33,6 +36,7 @@ const ENGINES = [
   {
     id: "qwen",
     name: "Qwen-Image",
+    reads: 1000,
     kind: "space",
     note: "للكتابة داخل الصورة",
     page: "https://huggingface.co/spaces/mcp-tools/Qwen-Image-Fast",
@@ -50,6 +54,7 @@ const ENGINES = [
   {
     id: "flux",
     name: "FLUX schnell",
+    reads: 1000,
     kind: "space",
     english: true,
     note: "خيالي وفنّي",
@@ -146,19 +151,61 @@ const FUSHA = {
 
 const ARABIC = /[\u0600-\u06ff]/;
 
-// يترجم الوصف للإنكليزي بخدمة MyMemory المجانية. الخدمة تقبل نص قصير، فنقطعه على قدها.
-async function translate(text, signal) {
-  const words = text.split(/\s+/).map((w) => {
-    const [, word, end] = w.match(/^(.*?)([،,.؟!]*)$/);
-    return (FUSHA[word] ?? word) + end;
-  });
-  const chunks = [""];
-  for (const word of words) {
-    if (chunks.at(-1).length + word.length >= 220) chunks.push("");
-    chunks.push(`${chunks.pop()} ${word}`.trim());
+// ياخذ أول جزء من النص بدون ما يگص كلمة بالنص
+function firstPart(text, limit) {
+  text = text.trim();
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit + 1).search(/\s+\S*$/);
+  return cut > 0 ? text.slice(0, cut) : text.slice(0, limit);
+}
+
+// يقطع النص لقطع ما تعبر الحد، ويفضّل يگص عند نهاية الجملة حتى تطلع الترجمة أحسن
+function splitText(text, limit) {
+  const chunks = [];
+  while (text) {
+    let chunk = firstPart(text, limit);
+    if (chunk.length < text.length) {
+      const sentence = chunk.match(/^[\s\S]*[.،,؛؟!](?=\s|$)/)?.[0];
+      if (sentence?.length > limit / 3) chunk = sentence;
+    }
+    chunks.push(chunk);
+    text = text.slice(chunk.length).trim();
   }
+  return chunks;
+}
+
+// الترجمات السابقة نخزنها، لأن خدمة الترجمة إلها حد يومي وحرام ينحرگ على نفس النص
+const memory = {
+  load() {
+    try { return JSON.parse(localStorage.getItem("ersemli-translations")) || []; } catch { return this.list || []; }
+  },
+  get(text) {
+    return this.load().find(([ar]) => ar === text)?.[1];
+  },
+  add(text, english) {
+    this.list = [[text, english], ...this.load()].slice(0, 100);
+    try { localStorage.setItem("ersemli-translations", JSON.stringify(this.list)); } catch {}
+  },
+};
+
+// يترجم الوصف للإنكليزي بخدمة MyMemory المجانية
+async function translate(text, signal) {
+  const fusha = text
+    .trim()
+    .split(/\s+/)
+    .map((w) => {
+      const [, word, end] = w.match(/^(.*?)([،,.؟!]*)$/);
+      return (Object.hasOwn(FUSHA, word) ? FUSHA[word] : word) + end;
+    })
+    .filter(Boolean)
+    .join(" ");
   const parts = [];
-  for (const chunk of chunks) {
+  for (const chunk of splitText(fusha, 220)) {
+    const known = ARABIC.test(chunk) ? memory.get(chunk) : chunk;
+    if (known) {
+      parts.push(known);
+      continue;
+    }
     const query = new URLSearchParams({ q: chunk, langpair: "ar|en" });
     const res = await fetch(`https://api.mymemory.translated.net/get?${query}`, { signal }).catch((err) => {
       if (signal?.aborted) throw err;
@@ -170,6 +217,7 @@ async function translate(text, signal) {
       throw new DrawError(
         "هذا الموديل ما يفهم عربي، وخدمة الترجمة المجانية ما ردّت (يمكن خلص حدها اليومي). اكتب الوصف بالإنكليزي، أو اختار Z-Image.",
       );
+    memory.add(chunk, english);
     parts.push(english);
   }
   return parts.join(" ");
@@ -180,17 +228,19 @@ async function translate(text, signal) {
 //   {stage:"translated", text}  {stage:"wait", seconds}  {stage:"queue", ahead}  {stage:"draw", progress}
 async function drawImage({ engine, prompt, style = "", ...rest }) {
   if (engine.english && ARABIC.test(prompt)) {
-    prompt = await translate(prompt, rest.signal);
+    // ما نترجم أكثر من اللي يقراه الموديل
+    prompt = await translate(firstPart(prompt, engine.reads), rest.signal);
     rest.onStatus?.({ stage: "translated", text: prompt });
   }
-  const full = style ? `${prompt}. ${style}` : prompt;
+  // الستايل بالبداية، لأن الموديل يهمل آخر الوصف إذا چان طويل
+  const full = style ? `${style}. ${prompt}` : prompt;
   const run = engine.kind === "space" ? drawOnSpace : drawOnPollinations;
   return run({ engine, prompt: full, ...rest });
 }
 
 async function drawOnPollinations({ prompt, shape, seed, signal, onStatus = () => {} }) {
   const [width, height] = { square: [768, 768], wide: [1024, 576], tall: [576, 1024] }[shape];
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${new URLSearchParams({ width, height, seed, safe: "nsfw" })}`;
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(firstPart(prompt, 1500))}?${new URLSearchParams({ width, height, seed, safe: "nsfw" })}`;
   for (let attempt = 0; attempt < 4; attempt++) {
     onStatus({ stage: "draw" });
     let res;
@@ -268,4 +318,4 @@ async function drawOnSpace({ engine, prompt, shape, seed, token, signal, onStatu
   }
 }
 
-if (typeof module !== "undefined") module.exports = { ENGINES, DrawError, explain, translate, drawImage };
+if (typeof module !== "undefined") module.exports = { ENGINES, DrawError, explain, splitText, translate, drawImage };

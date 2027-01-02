@@ -39,8 +39,9 @@
         <label for="prompt">شتريد نرسم؟</label>
         <button id="idea" class="plain" type="button">انطيني فكرة</button>
       </div>
-      <textarea id="prompt" name="prompt" rows="3" maxlength="1500" required
+      <textarea id="prompt" name="prompt" rows="3" required aria-describedby="length"
         placeholder="مثلاً: قطة برتقالية تشرب چاي على شط دجلة وقت الغروب"></textarea>
+      <p class="hint" id="length" aria-live="polite" hidden></p>
     </div>
 
     <fieldset>
