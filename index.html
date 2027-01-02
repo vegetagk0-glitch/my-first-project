@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ar-IQ" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ارسملي</title>
+<meta name="description" content="اكتب وصف بالعربي والذكاء الاصطناعي يرسمه إلك، ببلاش ومن المتصفح.">
+<meta name="theme-color" content="#0d7377">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%230d7377' d='M0 0h12v12H0z'/%3E%3Cpath fill='%23ffc83d' d='M0 1h5v3H0zM4 5h5v3H4z'/%3E%3Cpath fill='%23f7fbfa' d='M6 1h6v3H6zM0 5h3v3H0z'/%3E%3Cpath fill='%231b3a93' d='M10 5h2v3h-2zM0 9h5v3H0zM6 9h6v3H6z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main>
+  <header>
+    <h1>ارسملي</h1>
+    <p>اكتب الفكرة اللي ببالك، والجدار ينبني بيها.</p>
+  </header>
+
+  <section class="stage" aria-label="الرسمة">
+    <div class="frame" id="frame">
+      <canvas id="wall" role="img" aria-label="جدار طابوگ مزجج مرسوم عليه ملوية سامراء ونخل على الشط"></canvas>
+      <img id="picture" alt="" hidden>
+    </div>
+    <div class="status">
+      <p id="status" role="status"></p>
+      <span id="clock" aria-hidden="true"></span>
+    </div>
+    <div class="actions" id="actions" hidden>
+      <a id="download" class="plain" download>نزّل الصورة</a>
+      <button id="again" class="plain" type="button">ارسمها مرة ثانية</button>
+      <button id="remove" class="plain" type="button">امسحها</button>
+    </div>
+  </section>
+
+  <form id="form">
+    <div class="field">
+      <div class="label-row">
+        <label for="prompt">شتريد نرسم؟</label>
+        <button id="idea" class="plain" type="button">انطيني فكرة</button>
+      </div>
+      <textarea id="prompt" name="prompt" rows="3" required aria-describedby="length"
+        placeholder="مثلاً: قطة برتقالية تشرب چاي على شط دجلة وقت الغروب"></textarea>
+      <p class="hint" id="length" aria-live="polite" hidden></p>
+    </div>
+
+    <fieldset>
+      <legend>الستايل</legend>
+      <div class="bricks" id="styles"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>الشكل</legend>
+      <div class="bricks" id="shapes"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>الموديل</legend>
+      <div class="bricks models" id="engines"></div>
+    </fieldset>
+
+    <button id="go" class="go" type="button">ارسم</button>
+
+    <details id="more">
+      <summary>خيارات زيادة</summary>
+      <div class="field">
+        <label for="seed">رقم الرسمة (seed)</label>
+        <input id="seed" name="seed" type="text" inputmode="numeric" maxlength="6" placeholder="عشوائي">
+        <p class="hint">نفس الرقم ونفس الوصف ينطوك نفس الرسمة.</p>
+      </div>
+      <div class="field">
+        <label for="token">توكن هگنغ فيس</label>
+        <input id="token" name="hf-token" type="password" autocomplete="off" placeholder="hf_..." dir="ltr">
+        <p class="hint">
+          مو إجباري. بدونه عندك دقيقتين رسم باليوم على هگنغ فيس، وبي 5 دقايق.
+          سوي توكن نوعه Read من <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">إعدادات حسابك</a>.
+          ينحفظ بهذا المتصفح، وينرسل لصفحة الموديل اللي تختاره على هگنغ فيس، فلا تستخدم توكن بي صلاحية كتابة.
+        </p>
+      </div>
+    </details>
+  </form>
+</main>
+
+<section class="gallery" aria-labelledby="gallery-title">
+  <h2 id="gallery-title">رسماتك</h2>
+  <p id="empty">أول رسمة تسويها تنحفظ هنا، بجهازك إنت وبس.</p>
+  <ul id="gallery"></ul>
+  <footer>
+    <p>الرسم على موديلات مفتوحة: <span id="credits"></span>. وصفك ينرسل للموديل اللي تختاره.</p>
+    <p>FLUX وPollinations ما يفهمون عربي، فنترجم وصفك إلهم بخدمة <a href="https://mymemory.translated.net" target="_blank" rel="noopener">MyMemory</a>. لا تكتب معلومات خاصة بالوصف.</p>
+  </footer>
+</section>
+
+<script src="engines.js"></script>
+<script src="wall.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
